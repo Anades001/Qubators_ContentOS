@@ -3,15 +3,26 @@ import { z } from "zod";
 import {
   BRAND_DNA_PROMPT_VERSION,
   BRAND_DNA_SYSTEM,
-  StructuredOutputError,
   brandDnaSchema,
   buildBrandDnaPrompt,
-  generateStructured,
   scanClaims,
   type LlmClient,
 } from "@contentos/ai";
-import { Platform, Prisma, type Brand, type PrismaClient } from "@contentos/db";
+import { Platform, Prisma, type PrismaClient } from "@contentos/db";
 import { HttpError, parseBody, route, type RequireUser } from "../http";
+import {
+  currentDna as findCurrentDna,
+  isUniqueViolation,
+  onlySent,
+  optionalText,
+  ownedBrand as findOwnedBrand,
+  runAiJob,
+  stringList,
+  text,
+  verifiedTexts,
+  type Param,
+  one,
+} from "./shared";
 
 export interface BrandsDeps {
   db: PrismaClient;
@@ -20,17 +31,6 @@ export interface BrandsDeps {
 
 // ─── Input schemas ───────────────────────────────────────────────
 
-const text = (max: number) => z.string().trim().max(max);
-const optionalText = (max: number) =>
-  text(max)
-    .nullish()
-    .transform((v) => (v ? v : null));
-const stringList = (maxItems: number, maxLen = 120) =>
-  z
-    .array(text(maxLen))
-    .max(maxItems)
-    .default([])
-    .transform((items) => [...new Set(items.filter(Boolean))]);
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, "must be a #RRGGBB colour");
 
 export const brandInputSchema = z.object({
@@ -83,12 +83,6 @@ async function uniqueSlug(db: PrismaClient, ownerId: string, name: string): Prom
   for (let i = 2; ; i++) if (!taken.has(`${base}-${i}`)) return `${base}-${i}`;
 }
 
-const isUniqueViolation = (err: unknown) =>
-  err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002";
-
-type Param = string | string[] | undefined;
-const one = (p: Param) => (Array.isArray(p) ? p[0] : p);
-
 const versionParam = (raw: Param) => {
   const v = Number(one(raw));
   if (!Number.isInteger(v) || v < 1) throw new HttpError(400, "Invalid version");
@@ -100,15 +94,8 @@ const versionParam = (raw: Param) => {
 export function brandsRouter({ db, llm }: BrandsDeps, requireUser: RequireUser) {
   const router = Router();
 
-  async function ownedBrand(userId: string, rawId: Param): Promise<Brand> {
-    const brandId = one(rawId);
-    const brand = brandId ? await db.brand.findFirst({ where: { id: brandId, ownerId: userId } }) : null;
-    if (!brand) throw new HttpError(404, "Brand not found");
-    return brand;
-  }
-
-  const currentDna = (brandId: string) =>
-    db.brandDna.findFirst({ where: { brandId }, orderBy: { version: "desc" } });
+  const ownedBrand = (userId: string, rawId: Param) => findOwnedBrand(db, userId, rawId);
+  const currentDna = (brandId: string) => findCurrentDna(db, brandId);
 
   /** Appends a DNA version; retries once if two saves race for the same number. */
   async function appendDna(
@@ -183,11 +170,7 @@ export function brandsRouter({ db, llm }: BrandsDeps, requireUser: RequireUser) 
       const user = await requireUser(req);
       const brand = await ownedBrand(user.id, req.params.id);
       const parsed = parseBody(brandPatchSchema, req.body);
-      // zod applies list defaults even to omitted keys; only touch fields the client actually sent.
-      const sent = new Set(Object.keys((req.body ?? {}) as object));
-      const { colors, ...rest } = Object.fromEntries(
-        Object.entries(parsed).filter(([k]) => sent.has(k)),
-      ) as Partial<typeof parsed>;
+      const { colors, ...rest } = onlySent(parsed, req.body);
       const updated = await db.brand.update({
         where: { id: brand.id },
         data: { ...rest, ...(colors !== undefined ? { colors: colors ?? Prisma.DbNull } : {}) },
@@ -224,70 +207,29 @@ export function brandsRouter({ db, llm }: BrandsDeps, requireUser: RequireUser) 
         goals: brand.goals,
         visualStyle: brand.visualStyle,
       };
-      const job = await db.aiJob.create({
-        data: {
-          brandId: brand.id,
-          kind: "brand-dna",
-          model: llm.model,
-          promptVersion: BRAND_DNA_PROMPT_VERSION,
-          status: "RUNNING",
-          input,
-        },
+      const result = await runAiJob(db, llm, {
+        brandId: brand.id,
+        kind: "brand-dna",
+        promptVersion: BRAND_DNA_PROMPT_VERSION,
+        input,
+        system: BRAND_DNA_SYSTEM,
+        prompt: buildBrandDnaPrompt(input),
+        schema: brandDnaSchema,
+        failMessage: "The AI could not produce a valid Brand DNA. Try again or fill it in manually.",
       });
-
-      try {
-        const result = await generateStructured(llm, {
-          system: BRAND_DNA_SYSTEM,
-          prompt: buildBrandDnaPrompt(input),
-          schema: brandDnaSchema,
-        });
-        // Avoid-phrases are *meant* to name risky claims, so they are not scanned.
-        const { voice, ctas, usePhrases, pillars, guidelines } = result.data;
-        const verified = await db.asset.findMany({
-          where: { brandId: brand.id, text: { not: null } },
-          select: { text: true },
-        });
-        const guardrailWarnings = scanClaims(
+      // Avoid-phrases are *meant* to name risky claims, so they are not scanned.
+      const { voice, ctas, usePhrases, pillars, guidelines } = result.data;
+      res.json({
+        aiJobId: result.aiJobId,
+        resultJson: result.data,
+        model: result.model,
+        promptVersion: result.promptVersion,
+        evalMs: result.evalMs,
+        guardrailWarnings: scanClaims(
           [...voice, ...ctas, ...usePhrases, ...pillars, guidelines],
-          verified.map((a) => a.text ?? ""),
-        );
-        await db.aiJob.update({
-          where: { id: job.id },
-          data: {
-            status: "SUCCEEDED",
-            resultJson: result.data,
-            attempts: result.attempts,
-            evalMs: result.evalMs,
-            completedAt: new Date(),
-          },
-        });
-        res.json({
-          aiJobId: job.id,
-          resultJson: result.data,
-          model: llm.model,
-          promptVersion: BRAND_DNA_PROMPT_VERSION,
-          evalMs: result.evalMs,
-          guardrailWarnings,
-        });
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        await db.aiJob.update({
-          where: { id: job.id },
-          data: {
-            status: "FAILED",
-            error: message.slice(0, 2000),
-            attempts: err instanceof StructuredOutputError ? err.attempts : 1,
-            completedAt: new Date(),
-          },
-        });
-        const unreachable = /fetch failed|ECONNREFUSED|ENOTFOUND/i.test(message);
-        throw new HttpError(
-          502,
-          unreachable
-            ? "The AI model is not reachable. Is Ollama running? (or set AI_DRIVER=mock)"
-            : "The AI could not produce a valid Brand DNA. Try again or fill it in manually.",
-        );
-      }
+          await verifiedTexts(db, brand.id),
+        ),
+      });
     }),
   );
 

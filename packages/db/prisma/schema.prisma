@@ -136,21 +136,21 @@ enum EmailStatus {
 // ─────────────────────────────────────────────────────────────
 
 model User {
-  id            String    @id
+  id            String   @id
   name          String
-  email         String    @unique
-  emailVerified Boolean   @default(false)
+  email         String   @unique
+  emailVerified Boolean  @default(false)
   image         String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
-  sessions        Session[]
-  accounts        Account[]
-  brands          Brand[]
-  gcalConnection  GcalConnection?
-  subscription    Subscription?
-  billingEvents   BillingEvent[]
-  emailLogs       EmailLog[]
+  sessions       Session[]
+  accounts       Account[]
+  brands         Brand[]
+  gcalConnection GcalConnection?
+  subscription   Subscription?
+  billingEvents  BillingEvent[]
+  emailLogs      EmailLog[]
 
   @@map("user")
 }
@@ -261,21 +261,21 @@ model BrandDna {
 }
 
 model Asset {
-  id          String    @id @default(cuid())
-  brandId     String
-  brand       Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
-  kind        AssetKind
-  name        String
+  id         String    @id @default(cuid())
+  brandId    String
+  brand      Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  kind       AssetKind
+  name       String
   /// Storage key (e.g. originals/<brand>/<uuid>-file.png); resolve to a URL via the storage adapter.
-  storageKey  String?
-  storageUrl  String?
-  mimeType    String?
-  sizeBytes   Int?
+  storageKey String?
+  storageUrl String?
+  mimeType   String?
+  sizeBytes  Int?
   /// Text body for text assets (FAQs, testimonials) — used by the accuracy guardrail.
-  text        String?
-  tags        String[]
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  text       String?
+  tags       String[]
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
 
   @@index([brandId, kind])
   @@map("assets")
@@ -286,25 +286,31 @@ model Asset {
 // ─────────────────────────────────────────────────────────────
 
 model InboxItem {
-  id        String        @id @default(cuid())
-  brandId   String
-  brand     Brand         @relation(fields: [brandId], references: [id], onDelete: Cascade)
-  rawText   String
-  category  InboxCategory @default(UNSORTED)
-  status    InboxStatus   @default(NEW)
-  createdAt DateTime      @default(now())
-  updatedAt DateTime      @updatedAt
+  id              String        @id @default(cuid())
+  brandId         String
+  brand           Brand         @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  rawText         String
+  category        InboxCategory @default(UNSORTED)
+  status          InboxStatus   @default(NEW)
+  /// Short label the AI gave the thought when categorising it.
+  title           String?
+  /// Set when the item was turned into an idea.
+  convertedIdeaId String?
+  convertedIdea   Idea?         @relation(fields: [convertedIdeaId], references: [id], onDelete: SetNull)
+  aiJobId         String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
 
   @@index([brandId, status])
   @@map("inbox_items")
 }
 
 model Idea {
-  id          String      @id @default(cuid())
+  id          String       @id @default(cuid())
   brandId     String
-  brand       Brand       @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  brand       Brand        @relation(fields: [brandId], references: [id], onDelete: Cascade)
   campaignId  String?
-  campaign    Campaign?   @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  campaign    Campaign?    @relation(fields: [campaignId], references: [id], onDelete: SetNull)
   title       String
   description String?
   goal        String?
@@ -312,35 +318,43 @@ model Idea {
   product     String?
   format      ContentType?
   platform    Platform?
+  /// Content angle, e.g. educational, promotional, behind the scenes (PRD §10 outputs).
+  angle       String?
   /// "Why this idea?" rationale from the model.
   rationale   String?
-  status      IdeaStatus  @default(NEW)
+  status      IdeaStatus   @default(NEW)
   aiJobId     String?
-  createdAt   DateTime    @default(now())
-  updatedAt   DateTime    @updatedAt
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
 
   briefs       Brief[]
   contentItems ContentItem[]
+  inboxItems   InboxItem[]
 
   @@index([brandId, status])
   @@map("ideas")
 }
 
 model Brief {
-  id         String   @id @default(cuid())
-  brandId    String
-  brand      Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
-  ideaId     String
-  idea       Idea     @relation(fields: [ideaId], references: [id], onDelete: Cascade)
-  title      String
-  hook       String
-  objective  String?
-  /// [{ slide: 1, purpose, copy, visual }]
-  slidesJson Json
-  cta        String?
-  aiJobId    String?
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id                String       @id @default(cuid())
+  brandId           String
+  brand             Brand        @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  ideaId            String
+  idea              Idea         @relation(fields: [ideaId], references: [id], onDelete: Cascade)
+  title             String
+  hook              String
+  objective         String?
+  targetAudience    String?
+  format            ContentType?
+  platform          Platform?
+  /// [{ slide: 1, purpose, copy, visual }] — slides for carousels, beats/scenes for video.
+  slidesJson        Json
+  cta               String?
+  /// Accuracy guardrail output, recomputed on every save.
+  guardrailWarnings Json?
+  aiJobId           String?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
 
   contentItems ContentItem[]
 
@@ -349,33 +363,33 @@ model Brief {
 }
 
 model ContentItem {
-  id          String        @id @default(cuid())
-  brandId     String
-  brand       Brand         @relation(fields: [brandId], references: [id], onDelete: Cascade)
-  ideaId      String?
-  idea        Idea?         @relation(fields: [ideaId], references: [id], onDelete: SetNull)
-  briefId     String?
-  brief       Brief?        @relation(fields: [briefId], references: [id], onDelete: SetNull)
-  campaignId  String?
-  campaign    Campaign?     @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  id                String        @id @default(cuid())
+  brandId           String
+  brand             Brand         @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  ideaId            String?
+  idea              Idea?         @relation(fields: [ideaId], references: [id], onDelete: SetNull)
+  briefId           String?
+  brief             Brief?        @relation(fields: [briefId], references: [id], onDelete: SetNull)
+  campaignId        String?
+  campaign          Campaign?     @relation(fields: [campaignId], references: [id], onDelete: SetNull)
   /// Repurposed versions point back at their source item.
-  parentId    String?
-  parent      ContentItem?  @relation("Repurpose", fields: [parentId], references: [id], onDelete: SetNull)
-  children    ContentItem[] @relation("Repurpose")
-  title       String
-  type        ContentType
-  platform    Platform[]
+  parentId          String?
+  parent            ContentItem?  @relation("Repurpose", fields: [parentId], references: [id], onDelete: SetNull)
+  children          ContentItem[] @relation("Repurpose")
+  title             String
+  type              ContentType
+  platform          Platform[]
   /// Type-specific body: caption, hashtags, slides, script, etc.
-  payloadJson Json
-  imagePrompt String?
-  imageUrl    String?
-  status      ContentStatus @default(IDEA)
-  scheduledAt DateTime?
-  publishedAt DateTime?
+  payloadJson       Json
+  imagePrompt       String?
+  imageUrl          String?
+  status            ContentStatus @default(IDEA)
+  scheduledAt       DateTime?
+  publishedAt       DateTime?
   /// Accuracy guardrail output, e.g. [{ claim: "100% organic", reason: "..." }]
   guardrailWarnings Json?
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
 
   calendarEvents CalendarEvent[]
 

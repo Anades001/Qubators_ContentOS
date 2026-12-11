@@ -173,6 +173,7 @@ async function main() {
       product: "Crochet phone pouch",
       format: ContentType.CAROUSEL,
       platform: Platform.INSTAGRAM,
+      angle: "Educational",
       rationale: "Educational carousels earned more saves than promo statics last month.",
       status: "BRIEFED",
     },
@@ -184,6 +185,7 @@ async function main() {
         brandId: brand.id,
         campaignId: campaign.id,
         title: "Teaser: a close-up you can almost feel",
+        angle: "Promotional",
         pillar: "Product launches",
         product: "Crochet phone pouch",
         format: ContentType.REEL,
@@ -193,6 +195,7 @@ async function main() {
       {
         brandId: brand.id,
         title: "3 ways to style a crochet pouch",
+        angle: "Product showcase",
         pillar: "Styling inspiration",
         product: "Crochet phone pouch",
         format: ContentType.CAROUSEL,
@@ -201,6 +204,7 @@ async function main() {
       {
         brandId: brand.id,
         title: "Packaging ASMR unboxing",
+        angle: "Behind the scenes",
         pillar: "Behind the scenes",
         format: ContentType.REEL,
         platform: Platform.INSTAGRAM,
@@ -215,6 +219,9 @@ async function main() {
       title: "Why handmade costs more",
       hook: "This pouch took 6 hours. Here's where your money actually goes.",
       objective: "Educate on value; reduce price objections in DMs",
+      targetAudience: "Potential customers who love the look but hesitate at the price",
+      format: ContentType.CAROUSEL,
+      platform: Platform.INSTAGRAM,
       cta: "Save this & shop the pouch — link in bio",
       slidesJson: [
         {

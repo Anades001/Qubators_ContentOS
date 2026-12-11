@@ -114,7 +114,7 @@ Not "AI captions" or "image gen" alone, but:
 
 ## Status
 
-**Phase 1 (Auth + Brand DNA) complete.** Sign up → 4-step brand wizard → AI-drafted Brand DNA → edit → versioned saves with history and restore. Next: Phase 2 – Inbox + Idea → Brief (`PRD.md` §5).
+**Phase 2 (Inbox + Idea → Brief) complete.** Capture notes in the Inbox (AI sorts them into ideas, trends, tasks, FAQs, campaigns) → generate ideas from a request with goal/platform/format/pillar/product → shortlist → AI brief with hook, slide/beat table and CTA, re-checked for risky claims on every save. Phase 1 delivered sign-up, the onboarding wizard and versioned Brand DNA. Next: Phase 3 – Content Studio + Carousel (`PRD.md` §5).
 
 ## Getting started
 
@@ -166,7 +166,7 @@ infra/            Postgres init (pgvector)
 | `pnpm db:migrate` / `db:deploy` | Create/apply migrations (dev / prod)             |
 | `pnpm db:seed` / `db:reset`     | Seed demo data / drop, re-migrate and re-seed    |
 
-### API (Phase 1)
+### API
 
 All routes need a session (BetterAuth cookie) and only see the caller's own brands.
 
@@ -178,6 +178,17 @@ All routes need a session (BetterAuth cookie) and only see the caller's own bran
 | `GET/POST /api/brands/:id/dna` | Current DNA / save edits as a **new version** |
 | `GET /api/brands/:id/dna/versions[/:v]` | Version history / one version |
 | `POST /api/brands/:id/dna/versions/:v/restore` | Copy an old version forward as the newest |
+
+| `GET/POST /api/brands/:id/inbox` | List (`?view=active\|archived\|all&category=`) / capture a note |
+| `POST /api/brands/:id/inbox/:item/categorize` | AI sorts the note (`inbox-categorize@1`) |
+| `PATCH/DELETE /api/brands/:id/inbox/:item` | Change category/status/text, delete |
+| `POST /api/brands/:id/inbox/:item/convert` | Turn a note into an idea (note is archived) |
+| `GET/POST /api/brands/:id/ideas` | List (`?view=active\|new\|selected\|briefed\|discarded\|all`) / add manually |
+| `POST /api/brands/:id/ideas/generate` | AI ideas (`ideas-generate@1`), saved as NEW |
+| `GET/PATCH/DELETE /api/brands/:id/ideas/:idea` | Idea + its briefs / edit, shortlist, discard / delete |
+| `POST /api/brands/:id/ideas/:idea/briefs/generate` | AI brief (`brief-generate@1`); each run adds a draft |
+| `POST /api/brands/:id/ideas/:idea/briefs` | Blank brief to write yourself |
+| `GET/PATCH/DELETE /api/brands/:id/briefs/:brief` | Read / edit (claims re-checked on save) / delete |
 
 Every generation is logged in `ai_jobs` (model, prompt version, attempts, time, result or error).
 
