@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { AppShell, Spinner } from "@/components/AppShell";
+import { BrandHeader, Flash } from "@/components/BrandHeader";
 import { AudienceFields, BasicsFields, PersonalityFields, VisualFields } from "@/components/BrandFields";
 import { DnaEditor, DnaSummary } from "@/components/DnaEditor";
 import { api, cleanBrandInput } from "@/lib/api-client";
@@ -160,27 +161,8 @@ export default function BrandPage() {
 
   return (
     <AppShell wide>
-      <Link href="/brands" className="eyebrow">
-        ← All brands
-      </Link>
-      <div className="mt-3 flex flex-wrap items-center gap-3">
-        <h1 className="font-display text-4xl">{brand.name}</h1>
-        {dna ? (
-          <span className="rounded-full bg-plum-soft px-3 py-1 text-[12px] font-semibold text-plum">
-            DNA v{dna.version}
-          </span>
-        ) : null}
-      </div>
-      <p className="mt-1 text-[15px] text-stone">{brand.industry}</p>
-
-      {notice ? (
-        <p role="status" className="mt-4 rounded-xl bg-[#ECFDF3] px-4 py-3 text-[14px] text-[#067647]">
-          {notice}
-        </p>
-      ) : null}
-      {error ? (
-        <p className="mt-4 rounded-xl bg-[#FDECEC] px-4 py-3 text-[14px] text-danger">{error}</p>
-      ) : null}
+      <BrandHeader brandId={brand.id} name={brand.name} industry={brand.industry} dnaVersion={dna?.version} />
+      <Flash notice={notice} error={error} />
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_280px]">
         <div className="space-y-6">

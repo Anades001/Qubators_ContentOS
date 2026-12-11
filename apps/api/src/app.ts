@@ -4,6 +4,8 @@ import { FeatureDisabledError, assertFeature, type FeatureFlags } from "@content
 import { buildKey, verifyLocalSignature, type StorageAdapter } from "@contentos/storage";
 import { HttpError, route, type SessionUser } from "./http";
 import { brandsRouter, type BrandsDeps } from "./routes/brands";
+import { briefsRouter, ideasRouter } from "./routes/ideas";
+import { inboxRouter } from "./routes/inbox";
 
 export type { SessionUser } from "./http";
 
@@ -161,7 +163,12 @@ export function createApp(deps: AppDeps) {
   app.all("/api/images/*splat", gated("imageGen", "Image generation"));
   app.all("/api/billing/*splat", gated("billing", "Billing"));
 
-  if (deps.brands) app.use("/api/brands", brandsRouter(deps.brands, requireUser));
+  if (deps.brands) {
+    app.use("/api/brands/:brandId/inbox", inboxRouter(deps.brands, requireUser));
+    app.use("/api/brands/:brandId/ideas", ideasRouter(deps.brands, requireUser));
+    app.use("/api/brands/:brandId/briefs", briefsRouter(deps.brands, requireUser));
+    app.use("/api/brands", brandsRouter(deps.brands, requireUser));
+  }
 
   app.use("/api", (_req, _res, next) => next(new HttpError(404, "Not found")));
 
